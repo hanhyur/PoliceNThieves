@@ -13,5 +13,22 @@ UCLASS()
 class POLICENTHIEVES_API APNTPlayerController : public APlayerController
 {
 	GENERATED_BODY()
+
+#pragma region APlayerController override
+
+public:
+	APNTPlayerController();
+
+	virtual void PostNetInit() override;
+
+	virtual void OnActorChannelOpen(class FInBunch& InBunch, class UNetConnection* Connection) override;
+
+	virtual void PostInitializeComponents() override;
+
+	virtual void BeginPlay() override;
+
+	virtual void OnPossess(APawn* InPawn) override;
+
+#pragma endregion
 	
 };

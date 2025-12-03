@@ -13,5 +13,16 @@ UCLASS()
 class POLICENTHIEVES_API APNTGameStateBase : public AGameStateBase
 {
 	GENERATED_BODY()
+
+#pragma region AGameStateBase override
+
+public:
+	APNTGameStateBase();
+
+	virtual void HandleBeginPlay() override;
+
+	virtual void OnRep_ReplicatedHasBegunPlay() override;
+
+#pragma endregion
 	
 };

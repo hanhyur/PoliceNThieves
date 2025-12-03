@@ -9,8 +9,12 @@
 #include "Camera/CameraComponent.h"
 #include "EnhancedInputComponent.h"
 
+#include "PoliceNThieves.h"
+
 APNTPlayerCharacter::APNTPlayerCharacter()
 {
+	PNT_LOG_NET(LogPNTNet, Log, TEXT(""));
+	
 	PrimaryActorTick.bCanEverTick = false;
 
 	bUseControllerRotationPitch = false;
@@ -95,4 +99,61 @@ void APNTPlayerCharacter::HandleLookInput(const FInputActionValue& InValue)
 	AddControllerPitchInput(InLookVector.Y);	
 }
 
+void APNTPlayerCharacter::PossessedBy(AController* NewController)
+{
+	// PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
+	PNT_LOG_ROLE(LogPNTNet, Log, TEXT("Begin"));
+	
+	AActor* OwnerActor = GetOwner();
+	if (IsValid(OwnerActor) == true)
+	{
+		PNT_LOG_NET(LogPNTNet, Log, TEXT("OwnerActor Name: %s"), *OwnerActor->GetName());
+	}
+	else
+	{
+		PNT_LOG_NET(LogPNTNet, Log, TEXT("There is no OwnerActor."));
+	}
+	
+	Super::PossessedBy(NewController);
 
+	OwnerActor = GetOwner();
+	if (IsValid(OwnerActor) == true)
+	{
+		PNT_LOG_NET(LogPNTNet, Log, TEXT("OwnerActor Name: %s"), *OwnerActor->GetName());
+	}
+	else
+	{
+		PNT_LOG_NET(LogPNTNet, Log, TEXT("There is no OwnerActor."));
+	}
+
+	// PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
+	PNT_LOG_ROLE(LogPNTNet, Log, TEXT("End"));
+}
+
+void APNTPlayerCharacter::OnRep_Owner()
+{
+	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
+	
+	Super::OnRep_Owner();
+
+	AActor* OwnerActor = GetOwner();
+	if (IsValid(OwnerActor) == true)
+	{
+		PNT_LOG_NET(LogPNTNet, Log, TEXT("OwnerActor Name: %s"), *OwnerActor->GetName());
+	}
+	else
+	{
+		PNT_LOG_NET(LogPNTNet, Log, TEXT("There is no OwnerActor."));
+	}
+
+	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
+}
+
+void APNTPlayerCharacter::PostNetInit()
+{
+	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
+	
+	Super::PostNetInit();
+
+	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
+}
