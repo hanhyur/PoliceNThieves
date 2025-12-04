@@ -29,4 +29,8 @@ public:
 	/** 현재 플레이어의 역할(서버에서 설정, 클라이언트로 복제) */
 	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category="Role")
 	EPlayerRole PlayerRole = EPlayerRole::None;
+
+	/** 도둑이 모은 보석 개수(플레이어별 누적) */
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category="Role")
+	int32 CollectedGemCount = 0;
 };

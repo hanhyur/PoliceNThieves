@@ -10,4 +10,5 @@ void APNTPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ThisClass, PlayerRole);
+	DOREPLIFETIME(ThisClass, CollectedGemCount);
 }

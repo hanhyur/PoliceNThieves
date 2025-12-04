@@ -28,6 +28,7 @@
 
 #include "Controller/PNTPlayerController.h"
 #include "GameState/PNTGameStateBase.h"
+#include "PlayerState/PNTPlayerState.h"
 
 APNTPlayerCharacter::APNTPlayerCharacter()
 	: bCanAttack(true),
@@ -191,6 +192,13 @@ void APNTPlayerCharacter::ServerRPCUpdateAimValue_Implementation(const float& In
 
 void APNTPlayerCharacter::HandleMeleeAttackInput(const FInputActionValue& InValue)
 {
+	// 도둑 역할이면 근접 공격 자체를 차단
+	const APNTPlayerState* PNTPlayerState = GetPlayerState<APNTPlayerState>();
+	if (IsValid(PNTPlayerState) == true && PNTPlayerState->PlayerRole == EPlayerRole::Thief)
+	{
+		return;
+	}
+
 	if (true == bCanAttack && GetCharacterMovement()->IsFalling() == false)
 	{
 		ServerRPCMeleeAttack(GetWorld()->GetGameState()->GetServerWorldTimeSeconds());
@@ -290,6 +298,13 @@ void APNTPlayerCharacter::DrawDebugMeleeAttack(const FColor& DrawColor, FVector 
 
 void APNTPlayerCharacter::ServerRPCMeleeAttack_Implementation(float InStartMeleeAttackTime)
 {
+	// 서버에서도 도둑 역할은 공격 불가로 이중 체크
+	const APNTPlayerState* PNTPlayerState = GetPlayerState<APNTPlayerState>();
+	if (IsValid(PNTPlayerState) == true && PNTPlayerState->PlayerRole == EPlayerRole::Thief)
+	{
+		return;
+	}
+
 	MeleeAttackTimeDifference = GetWorld()->GetTimeSeconds() - InStartMeleeAttackTime;
 	MeleeAttackTimeDifference = FMath::Clamp(MeleeAttackTimeDifference, 0.f, MeleeAttackMontagePlayTime);
 
@@ -365,12 +380,32 @@ void APNTPlayerCharacter::PlayMeleeAttackMontage()
 void APNTPlayerCharacter::ServerRPCPerformMeleeHit_Implementation(ACharacter* InDamagedCharacters,
                                                                   float InCheckTime)
 {
-	if (IsValid(InDamagedCharacters) == true)
+	if (IsValid(InDamagedCharacters) == false)
 	{
-		const float MeleeAttackDamage = 10.f;
-		FDamageEvent DamageEvent;
-		InDamagedCharacters->TakeDamage(MeleeAttackDamage, DamageEvent, GetController(), this);
+		return;
 	}
+
+	// 공격자/피격자 역할에 따라 데미지 처리
+	const APNTPlayerState* AttackerPlayerState = GetPlayerState<APNTPlayerState>();
+	const APNTPlayerState* TargetPlayerState = InDamagedCharacters->GetPlayerState<APNTPlayerState>();
+
+	// 경찰만 공격 가능, 도둑은 맞을 때 즉시 사망
+	if (IsValid(AttackerPlayerState) == false || AttackerPlayerState->PlayerRole != EPlayerRole::Police)
+	{
+		return;
+	}
+
+	// 경찰이 도둑을 공격하면 즉사(충분히 큰 데미지 부여)
+	const bool bIsTargetThief = IsValid(TargetPlayerState) && TargetPlayerState->PlayerRole == EPlayerRole::Thief;
+	const float MeleeAttackDamage = bIsTargetThief ? 100000.f : 0.f; // 도둑만 처치, 다른 역할은 무시
+
+	if (MeleeAttackDamage <= 0.f)
+	{
+		return;
+	}
+
+	FDamageEvent DamageEvent;
+	InDamagedCharacters->TakeDamage(MeleeAttackDamage, DamageEvent, GetController(), this);
 }
 
 bool APNTPlayerCharacter::ServerRPCPerformMeleeHit_Validate(ACharacter* InDamagedCharacters, float InCheckTime)
