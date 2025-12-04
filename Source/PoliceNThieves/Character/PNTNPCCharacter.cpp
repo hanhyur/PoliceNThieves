@@ -5,6 +5,7 @@
 #include "AIController.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "NavigationSystem.h"
+#include "Components/CapsuleComponent.h"
 
 APNTNPCCharacter::APNTNPCCharacter()
 {
@@ -20,6 +21,7 @@ void APNTNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	CurrentHP = MaxHP;
 	ScheduleNextAction();
 }
 
@@ -64,4 +66,56 @@ void APNTNPCCharacter::MoveToRandomLocation()
 	}
 
 	UAIBlueprintHelperLibrary::SimpleMoveToLocation(AICon, RandomLocation.Location);
+}
+
+float APNTNPCCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	if (bIsDead == true)
+	{
+		return 0.f;
+	}
+
+	const float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (ActualDamage <= 0.f)
+	{
+		return 0.f;
+	}
+
+	CurrentHP -= ActualDamage;
+	if (CurrentHP <= 0.f)
+	{
+		Die();
+	}
+
+	return ActualDamage;
+}
+
+void APNTNPCCharacter::Die()
+{
+	if (bIsDead == true)
+	{
+		return;
+	}
+
+	bIsDead = true;
+
+	// AI 중지
+	if (AAIController* AICon = Cast<AAIController>(GetController()))
+	{
+		AICon->StopMovement();
+		AICon->UnPossess();
+	}
+
+	// 라그돌 처리
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		MeshComp->SetSimulatePhysics(true);
+		MeshComp->SetCollisionProfileName(TEXT("Ragdoll"));
+	}
+
+	// 캡슐 충돌 비활성화
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// 일정 시간 후 정리
+	SetLifeSpan(10.f);
 }

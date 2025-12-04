@@ -28,6 +28,8 @@
 
 #include "Controller/PNTPlayerController.h"
 #include "GameState/PNTGameStateBase.h"
+#include "Character/PNTNPCCharacter.h"
+#include "PlayerState/PNTPlayerState.h"
 #include "PlayerState/PNTPlayerState.h"
 
 APNTPlayerCharacter::APNTPlayerCharacter()
@@ -105,6 +107,9 @@ void APNTPlayerCharacter::BeginPlay()
 	}
 
 	StatusComponent->OnOutOfCurrentHP.AddUObject(this, &ThisClass::OnDeath);
+
+	// 초기 HP 위젯 노출 결정
+	UpdateHPWidgetVisibility();
 }
 
 void APNTPlayerCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
@@ -141,6 +146,9 @@ void APNTPlayerCharacter::Tick(float DeltaTime)
 		HPTextWidgetComponent->SetWorldRotation(
 			UKismetMathLibrary::FindLookAtRotation(WidgetComponentLocation, LocalPlayerCameraLocation));
 	}
+
+	// 매 틱 역할/로컬 여부를 확인해 HP 위젯 노출 갱신
+	UpdateHPWidgetVisibility();
 }
 
 void APNTPlayerCharacter::HandleMoveInput(const FInputActionValue& InValue)
@@ -397,7 +405,19 @@ void APNTPlayerCharacter::ServerRPCPerformMeleeHit_Implementation(ACharacter* In
 
 	// 경찰이 도둑을 공격하면 즉사(충분히 큰 데미지 부여)
 	const bool bIsTargetThief = IsValid(TargetPlayerState) && TargetPlayerState->PlayerRole == EPlayerRole::Thief;
-	const float MeleeAttackDamage = bIsTargetThief ? 100000.f : 0.f; // 도둑만 처치, 다른 역할은 무시
+	float MeleeAttackDamage = bIsTargetThief ? 100000.f : 0.f; // 도둑만 즉사
+
+	APNTNPCCharacter* NPC = Cast<APNTNPCCharacter>(InDamagedCharacters);
+	if (IsValid(NPC) == true)
+	{
+		// NPC는 한 방에 사망, 경찰은 자해 20
+		MeleeAttackDamage = 100000.f;
+		
+		if (IsValid(StatusComponent) == true)
+		{
+			StatusComponent->ApplyDamage(20.f);
+		}
+	}
 
 	if (MeleeAttackDamage <= 0.f)
 	{
@@ -449,4 +469,29 @@ void APNTPlayerCharacter::OnDeath()
 	{
 		PlayerController->OnCharacterDead();
 	}
+}
+
+void APNTPlayerCharacter::UpdateHPWidgetVisibility()
+{
+	if (IsValid(HPTextWidgetComponent) == false)
+	{
+		return;
+	}
+
+	const APNTPlayerState* PS = GetPlayerState<APNTPlayerState>();
+	const bool bIsPolice = IsValid(PS) && PS->PlayerRole == EPlayerRole::Police;
+
+	// 경찰이 아니면 위젯 자체 제거
+	if (bIsPolice == false)
+	{
+		HPTextWidgetComponent->DestroyComponent();
+		HPTextWidgetComponent = nullptr;
+		return;
+	}
+
+	const bool bShouldShow = IsLocallyControlled();
+
+	HPTextWidgetComponent->SetHiddenInGame(!bShouldShow);
+	HPTextWidgetComponent->SetVisibility(bShouldShow, true);
+	HPTextWidgetComponent->SetComponentTickEnabled(bShouldShow);
 }

@@ -110,6 +110,9 @@ void APNTGameModeBase::OnMainTimerElapsed()
 
 				AssignRolesForMatchStart();
 
+				// 플레이 시간 제한 초기화
+				RemainPlayTimeSeconds = PlayTimeLimitSeconds;
+
 				// 도둑 수에 맞춰 보석 스폰
 				SpawnGemsForMatchStart(GetCurrentThiefCount());
 
@@ -128,12 +131,20 @@ void APNTGameModeBase::OnMainTimerElapsed()
 		{
 			PNTGameState->AlivePlayerControllerCount = AlivePlayerControllers.Num();
 
-			FString NotificationString = FString::Printf(TEXT("%d / %d"), PNTGameState->AlivePlayerControllerCount,
-			                                             PNTGameState->AlivePlayerControllerCount +
-			                                             DeadPlayerControllers.Num());
+			// 남은 시간 알림
+			FString NotificationString = FString::Printf(TEXT("남은 시간: %d초"), RemainPlayTimeSeconds);
 
 			NotifyToAllPlayer(NotificationString);
 
+			// 시간 경과 체크
+			--RemainPlayTimeSeconds;
+			if (RemainPlayTimeSeconds <= 0)
+			{
+				HandleThiefWinByTimeout();
+				break;
+			}
+
+			// 생존자 1명 이하(경찰 승리로 가정) 처리
 			if (PNTGameState->AlivePlayerControllerCount <= 1)
 			{
 				PNTGameState->MatchState = EMatchState::Ending;
@@ -262,6 +273,43 @@ void APNTGameModeBase::HandleThiefGemCollected(APNTPlayerController* ThiefContro
 
 	NotifyOthers(AlivePlayerControllers);
 	NotifyOthers(DeadPlayerControllers);
+}
+
+void APNTGameModeBase::HandleThiefWinByTimeout()
+{
+	APNTGameStateBase* PNTGameState = GetGameState<APNTGameStateBase>();
+	if (IsValid(PNTGameState) == false)
+	{
+		return;
+	}
+
+	PNTGameState->MatchState = EMatchState::Ending;
+	RemainWaitingTimeForEnding = EndingTime;
+
+	NotifyToAllPlayer(TEXT("시간 종료! 도둑 승리"));
+
+	auto NotifyWithRole = [](const TArray<TObjectPtr<APNTPlayerController>>& Controllers, int32 ThiefRank, int32 PoliceRank)
+	{
+		for (APNTPlayerController* Controller : Controllers)
+		{
+			if (IsValid(Controller) == false)
+			{
+				continue;
+			}
+
+			const APNTPlayerState* PS = Controller->GetPlayerState<APNTPlayerState>();
+			if (IsValid(PS) == false)
+			{
+				continue;
+			}
+
+			const bool bIsThief = PS->PlayerRole == EPlayerRole::Thief;
+			Controller->ClientRPCShowGameResultWidget(bIsThief ? ThiefRank : PoliceRank);
+		}
+	};
+
+	NotifyWithRole(AlivePlayerControllers, 1, 2);
+	NotifyWithRole(DeadPlayerControllers, 1, 2);
 }
 
 void APNTGameModeBase::SpawnGemsForMatchStart(int32 ThiefCount)

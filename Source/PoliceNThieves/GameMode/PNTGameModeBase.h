@@ -53,6 +53,9 @@ public:
 	/** 도둑이 보석을 획득했을 때 처리(아이템에서 호출) */
 	void HandleThiefGemCollected(class APNTPlayerController* ThiefController, int32 CollectedCount);
 
+	/** 플레이 타임아웃 처리 */
+	void HandleThiefWinByTimeout();
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 EndingTime = 15;
 
@@ -61,6 +64,13 @@ public:
 	/** 도둑 승리 조건: 필요 보석 개수 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 ThiefGemTargetCount = 5;
+
+	/** 플레이 제한 시간(초) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 PlayTimeLimitSeconds = 60;
+
+	/** 현재 남은 플레이 시간(초) */
+	int32 RemainPlayTimeSeconds = 60;
 
 	/** 보석 스폰에 사용할 클래스 (메시는 에디터에서 설정) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="GemSpawn")

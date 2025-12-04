@@ -74,6 +74,9 @@ private:
 	void ServerRPCUpdateAimValue(const float& InAimPitchValue);
 
 	void HandleMeleeAttackInput(const FInputActionValue& InValue);
+
+	/** 로컬 플레이어/역할에 따라 HP 위젯 노출 결정 */
+	void UpdateHPWidgetVisibility();
 	
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="PNTPlayerCharacter|Input")
