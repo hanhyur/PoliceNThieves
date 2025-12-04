@@ -7,6 +7,7 @@
 #include "GameState/PNTGameStateBase.h"
 #include "PlayerState/PNTPlayerState.h"
 #include "Item/PNTGem.h"
+#include "Character/PNTNPCCharacter.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "Math/UnrealMathUtility.h"
@@ -111,6 +112,9 @@ void APNTGameModeBase::OnMainTimerElapsed()
 
 				// 도둑 수에 맞춰 보석 스폰
 				SpawnGemsForMatchStart(GetCurrentThiefCount());
+
+				// 플레이어 수에 맞춰 NPC 스폰
+				SpawnNPCsForMatchStart(AlivePlayerControllers.Num());
 
 				// 역할 부여 직후 빈 알림으로 덮어쓰지 않도록 바로 반환
 				return;
@@ -328,4 +332,59 @@ int32 APNTGameModeBase::GetCurrentThiefCount() const
 	}
 
 	return ThiefCount;
+}
+
+void APNTGameModeBase::SpawnNPCsForMatchStart(int32 PlayerCount)
+{
+	if (HasAuthority() == false)
+	{
+		return;
+	}
+
+	// 규칙: 2명 플레이어일 때 NPC 8명, 플레이어가 1명 늘 때마다 NPC 1명 감소 => NPC = max(0, 10 - PlayerCount)
+	const int32 NPCCount = FMath::Max(0, 10 - PlayerCount);
+
+	if (NPCCount <= 0)
+	{
+		return;
+	}
+
+	if (IsValid(NPCCharacterClass) == false)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("NPCCharacterClass is not set. NPCs will not spawn."));
+		return;
+	}
+
+	SpawnedNPCs.Reset();
+	const float TraceHeight = 2000.f;
+
+	for (int32 Index = 0; Index < NPCCount; ++Index)
+	{
+		const FVector RandomPoint = NPCSpawnBoxOrigin + FVector(
+			FMath::FRandRange(-NPCSpawnBoxExtent.X, NPCSpawnBoxExtent.X),
+			FMath::FRandRange(-NPCSpawnBoxExtent.Y, NPCSpawnBoxExtent.Y),
+			FMath::FRandRange(-NPCSpawnBoxExtent.Z, NPCSpawnBoxExtent.Z));
+
+		const FVector TraceStart = RandomPoint + FVector(0.f, 0.f, TraceHeight);
+		const FVector TraceEnd = RandomPoint - FVector(0.f, 0.f, TraceHeight);
+
+		FHitResult HitResult;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(NPCSpawnTrace), false, this);
+		bool bHit = GetWorld()->LineTraceSingleByChannel(HitResult, TraceStart, TraceEnd, ECC_Visibility, Params);
+
+		FVector SpawnLocation = RandomPoint;
+		if (bHit == true)
+		{
+			SpawnLocation = HitResult.Location;
+		}
+
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+		APNTNPCCharacter* SpawnedNPC = GetWorld()->SpawnActor<APNTNPCCharacter>(NPCCharacterClass, SpawnLocation, FRotator::ZeroRotator, SpawnParams);
+		if (IsValid(SpawnedNPC) == true)
+		{
+			SpawnedNPCs.Add(SpawnedNPC);
+		}
+	}
 }

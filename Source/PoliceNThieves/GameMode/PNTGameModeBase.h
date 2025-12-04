@@ -1,4 +1,4 @@
-// Copyright notice
+// Game mode header: match flow, role assignment, gem/NPC spawning
 
 #pragma once
 
@@ -8,10 +8,8 @@
 
 class APNTPlayerController;
 class APNTGem;
+class APNTNPCCharacter;
 
-/**
- * 메인 게임모드: 매치 진행, 역할 배정, 보석 승리 조건 처리
- */
 UCLASS()
 class POLICENTHIEVES_API APNTGameModeBase : public AGameModeBase
 {
@@ -19,9 +17,7 @@ class POLICENTHIEVES_API APNTGameModeBase : public AGameModeBase
 
 public:
 	virtual void PostLogin(APlayerController* NewPlayer) override;
-	
 	virtual void Logout(AController* Exiting) override;
-
 	virtual void BeginPlay() override;
 
 private:
@@ -30,11 +26,14 @@ private:
 
 	void NotifyToAllPlayer(const FString& NotificationString);
 
-	/** 매치 시작 시 한 명을 경찰로, 나머지를 도둑으로 배정 */
+	/** 매치 시작 시 한 명을 경찰, 나머지를 도둑으로 배정 */
 	void AssignRolesForMatchStart();
 
 	/** 매치 시작 시 도둑 수 * 목표 보석 수 만큼 스폰 */
 	void SpawnGemsForMatchStart(int32 ThiefCount);
+
+	/** 매치 시작 시 NPC를 규칙에 맞게 스폰 */
+	void SpawnNPCsForMatchStart(int32 PlayerCount);
 
 	/** 현재 매치에서 도둑 수 계산 */
 	int32 GetCurrentThiefCount() const;
@@ -63,17 +62,29 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 ThiefGemTargetCount = 5;
 
-	/** 보석 스폰에 사용할 클래스 (메시만 에디터에서 설정) */
+	/** 보석 스폰에 사용할 클래스 (메시는 에디터에서 설정) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="GemSpawn")
 	TSubclassOf<APNTGem> GemActorClass;
 
-	/** 스폰 영역 박스 중심 위치 */
+	/** 보석 스폰 영역 박스 중심 위치 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="GemSpawn")
 	FVector GemSpawnBoxOrigin = FVector::ZeroVector;
 
-	/** 스폰 영역 박스 반경 */
+	/** 보석 스폰 영역 박스 반경 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="GemSpawn")
 	FVector GemSpawnBoxExtent = FVector(2000.f, 2000.f, 300.f);
+
+	/** NPC 스폰에 사용할 클래스 (메시는 에디터에서 설정) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NPC")
+	TSubclassOf<APNTNPCCharacter> NPCCharacterClass;
+
+	/** NPC 스폰 영역 박스 중심 위치 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="NPC")
+	FVector NPCSpawnBoxOrigin = FVector::ZeroVector;
+
+	/** NPC 스폰 영역 박스 반경 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="NPC")
+	FVector NPCSpawnBoxExtent = FVector(2000.f, 2000.f, 300.f);
 	
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
@@ -81,5 +92,7 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	TArray<TObjectPtr<APNTPlayerController>> DeadPlayerControllers;
-	
+
+	UPROPERTY()
+	TArray<TObjectPtr<APNTNPCCharacter>> SpawnedNPCs;
 };
