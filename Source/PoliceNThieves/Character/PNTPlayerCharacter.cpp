@@ -484,6 +484,12 @@ void APNTPlayerCharacter::EnterRagdoll()
 
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCharacterMovement()->DisableMovement();
+
+	// 짧게 래그돌을 보여주고 제거
+	if (HasAuthority())
+	{
+		SetLifeSpan(2.f);
+	}
 }
 void APNTPlayerCharacter::UpdateHPWidgetVisibility()
 {

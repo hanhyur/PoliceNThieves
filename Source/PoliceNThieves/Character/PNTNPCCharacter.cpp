@@ -118,6 +118,6 @@ void APNTNPCCharacter::Die()
 	// 캡슐 충돌 비활성화
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// 일정 시간 후 정리
-	SetLifeSpan(10.f);
+	// 짧게 래그돌을 보여주고 제거
+	SetLifeSpan(2.f);
 }
