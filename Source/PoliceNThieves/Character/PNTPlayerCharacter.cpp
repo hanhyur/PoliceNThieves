@@ -8,14 +8,35 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "EnhancedInputComponent.h"
+#include "Kismet/KismetSystemLibrary.h"
 
 #include "PoliceNThieves.h"
+#include "Gimmick/PNTLandMine.h"
+#include "Net/UnrealNetwork.h"
+
+#include "Components/CapsuleComponent.h"
+#include "Engine/DamageEvents.h"
+
+#include "GameFramework/GameStateBase.h"
+#include "EngineUtils.h"
+
+#include "Component/PNTStatusComponent.h"
+#include "Component/PNTHPTextWidgetComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMathLibrary.h"
+#include "UI/UW_HPText.h"
+
+#include "Controller/PNTPlayerController.h"
+#include "GameState/PNTGameStateBase.h"
 
 APNTPlayerCharacter::APNTPlayerCharacter()
+	: bCanAttack(true),
+	  MeleeAttackMontagePlayTime(0.f),
+	  LastStartMeleeAttackTime(0.f),
+	  MeleeAttackTimeDifference(0.f),
+	  MinAllowedTimeForMeleeAttack(0.02f)
 {
-	PNT_LOG_NET(LogPNTNet, Log, TEXT(""));
-	
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
@@ -32,7 +53,15 @@ APNTPlayerCharacter::APNTPlayerCharacter()
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->bUsePawnControlRotation = false;
-	Camera->SetupAttachment(SpringArm, USpringArmComponent::SocketName);	
+	Camera->SetupAttachment(SpringArm, USpringArmComponent::SocketName);
+
+	StatusComponent = CreateDefaultSubobject<UPNTStatusComponent>(TEXT("StatusComponent"));
+
+	HPTextWidgetComponent = CreateDefaultSubobject<UPNTHPTextWidgetComponent>(TEXT("HPTextWidgetComponent"));
+	HPTextWidgetComponent->SetupAttachment(GetRootComponent());
+	HPTextWidgetComponent->SetRelativeLocation(FVector(0.f, 0.f, 100.f));
+	HPTextWidgetComponent->SetWidgetSpace(EWidgetSpace::World);
+	HPTextWidgetComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void APNTPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -44,9 +73,13 @@ void APNTPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	EIC->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::HandleMoveInput);
 
 	EIC->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::HandleLookInput);
-	
+
 	EIC->BindAction(JumpAction, ETriggerEvent::Triggered, this, &ACharacter::Jump);
-	EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);	
+	EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+
+	EIC->BindAction(LandMineAction, ETriggerEvent::Started, this, &ThisClass::HandleLandMineInput);
+
+	EIC->BindAction(MeleeAttackAction, ETriggerEvent::Started, this, &ThisClass::HandleMeleeAttackInput);
 }
 
 void APNTPlayerCharacter::BeginPlay()
@@ -58,10 +91,54 @@ void APNTPlayerCharacter::BeginPlay()
 		APlayerController* PC = Cast<APlayerController>(GetController());
 		checkf(IsValid(PC) == true, TEXT("PlayerController is invalid"));
 
-		UEnhancedInputLocalPlayerSubsystem* EILPS = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
+		UEnhancedInputLocalPlayerSubsystem* EILPS = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(
+			PC->GetLocalPlayer());
 		checkf(IsValid(EILPS) == true, TEXT("EnhancedInputLocalPlayerSubsystem is invalid."));
-	
-		EILPS->AddMappingContext(InputMappingContext, 0);		
+
+		EILPS->AddMappingContext(InputMappingContext, 0);
+	}
+
+	if (IsValid(MeleeAttackMontage) == true)
+	{
+		MeleeAttackMontagePlayTime = MeleeAttackMontage->GetPlayLength();
+	}
+
+	StatusComponent->OnOutOfCurrentHP.AddUObject(this, &ThisClass::OnDeath);
+}
+
+void APNTPlayerCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ThisClass, CurrentAimPitch);
+
+	DOREPLIFETIME(ThisClass, bCanAttack);
+}
+
+void APNTPlayerCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	if (IsValid(GetController()) == true)
+	{
+		PreviousAimPitch = CurrentAimPitch;
+
+		FRotator ControlRotation = GetController()->GetControlRotation();
+		float NormalizedPitch = FRotator::NormalizeAxis(ControlRotation.Pitch);
+		CurrentAimPitch = FMath::Clamp(NormalizedPitch, -90.0f, 90.0f);
+	}
+
+	if (IsLocallyControlled() == true && PreviousAimPitch != CurrentAimPitch)
+	{
+		ServerRPCUpdateAimValue(CurrentAimPitch);
+	}
+
+	if (IsValid(HPTextWidgetComponent) == true && HasAuthority() == false)
+	{
+		FVector WidgetComponentLocation = HPTextWidgetComponent->GetComponentLocation();
+		FVector LocalPlayerCameraLocation = UGameplayStatics::GetPlayerCameraManager(this, 0)->GetCameraLocation();
+		HPTextWidgetComponent->SetWorldRotation(
+			UKismetMathLibrary::FindLookAtRotation(WidgetComponentLocation, LocalPlayerCameraLocation));
 	}
 }
 
@@ -82,7 +159,7 @@ void APNTPlayerCharacter::HandleMoveInput(const FInputActionValue& InValue)
 	const FVector RightDirection = FRotationMatrix(ControlYawRotation).GetUnitAxis(EAxis::Y);
 
 	AddMovementInput(ForwardDirection, InMovementVector.X);
-	AddMovementInput(RightDirection, InMovementVector.Y);	
+	AddMovementInput(RightDirection, InMovementVector.Y);
 }
 
 void APNTPlayerCharacter::HandleLookInput(const FInputActionValue& InValue)
@@ -92,68 +169,249 @@ void APNTPlayerCharacter::HandleLookInput(const FInputActionValue& InValue)
 		UE_LOG(LogTemp, Error, TEXT("Controller is invalid."));
 		return;
 	}
-	
+
 	const FVector2D InLookVector = InValue.Get<FVector2D>();
 
 	AddControllerYawInput(InLookVector.X);
-	AddControllerPitchInput(InLookVector.Y);	
+	AddControllerPitchInput(InLookVector.Y);
 }
 
-void APNTPlayerCharacter::PossessedBy(AController* NewController)
+void APNTPlayerCharacter::HandleLandMineInput(const FInputActionValue& InValue)
 {
-	// PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-	PNT_LOG_ROLE(LogPNTNet, Log, TEXT("Begin"));
-	
-	AActor* OwnerActor = GetOwner();
-	if (IsValid(OwnerActor) == true)
+	if (IsLocallyControlled() == true)
 	{
-		PNT_LOG_NET(LogPNTNet, Log, TEXT("OwnerActor Name: %s"), *OwnerActor->GetName());
+		ServerRPCSpawnLandMine();
+	}
+}
+
+void APNTPlayerCharacter::ServerRPCUpdateAimValue_Implementation(const float& InAimPitchValue)
+{
+	CurrentAimPitch = InAimPitchValue;
+}
+
+void APNTPlayerCharacter::HandleMeleeAttackInput(const FInputActionValue& InValue)
+{
+	if (true == bCanAttack && GetCharacterMovement()->IsFalling() == false)
+	{
+		ServerRPCMeleeAttack(GetWorld()->GetGameState()->GetServerWorldTimeSeconds());
+
+		if (HasAuthority() == false && IsLocallyControlled() == true)
+		{
+			PlayMeleeAttackMontage();
+		}
+	}
+}
+
+void APNTPlayerCharacter::ServerRPCSpawnLandMine_Implementation()
+{
+	if (IsValid(LandMineClass) == true)
+	{
+		FVector SpawnedLocation = (GetActorLocation() + GetActorForwardVector() * 300.f) - FVector(0.f, 0.f, 90.f);
+		APNTLandMine* SpawnedLandMine = GetWorld()->SpawnActor<APNTLandMine>(
+			LandMineClass, SpawnedLocation, FRotator::ZeroRotator);
+
+		// SpawnedLandMine->SetOwner(GetController());
+		SpawnedLandMine->SetOwner(this);
+	}
+}
+
+bool APNTPlayerCharacter::ServerRPCSpawnLandMine_Validate()
+{
+	return true;
+}
+
+float APNTPlayerCharacter::TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,
+                                      class AController* EventInstigator, AActor* DamageCauser)
+{
+	UKismetSystemLibrary::PrintString(GetWorld(), FString::Printf(TEXT("TakeDamage: %f"), DamageAmount), true, true,
+	                                  FLinearColor::Red, 5.f);
+
+	float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+
+	APNTGameStateBase* PNTGameState = Cast<APNTGameStateBase>(UGameplayStatics::GetGameState(this));
+
+	if (IsValid(PNTGameState) == true && PNTGameState->MatchState == EMatchState::Playing)
+	{
+		StatusComponent->ApplyDamage(ActualDamage);
+	}	
+	
+	return ActualDamage;
+}
+
+void APNTPlayerCharacter::CheckMeleeAttackHit()
+{
+	if (IsLocallyControlled() == true)
+	{
+		TArray<FHitResult> OutHitResults;
+		TSet<ACharacter*> DamagedCharacters;
+		FCollisionQueryParams Params(NAME_None, false, this);
+
+		const float MeleeAttackRange = 50.f;
+		const float MeleeAttackRadius = 50.f;
+		const FVector Forward = GetActorForwardVector();
+		const FVector Start = GetActorLocation() + Forward * GetCapsuleComponent()->GetScaledCapsuleRadius();
+		const FVector End = Start + GetActorForwardVector() * MeleeAttackRange;
+
+		bool bIsHitDetected = GetWorld()->SweepMultiByChannel(OutHitResults, Start, End, FQuat::Identity, ECC_Camera,
+		                                                      FCollisionShape::MakeSphere(MeleeAttackRadius), Params);
+		if (bIsHitDetected == true)
+		{
+			for (auto const& OutHitResult : OutHitResults)
+			{
+				ACharacter* DamagedCharacter = Cast<ACharacter>(OutHitResult.GetActor());
+				if (IsValid(DamagedCharacter) == true)
+				{
+					DamagedCharacters.Add(DamagedCharacter);
+				}
+			}
+
+			FDamageEvent DamageEvent;
+			for (auto const& DamagedCharacter : DamagedCharacters)
+			{
+				ServerRPCPerformMeleeHit(DamagedCharacter, GetWorld()->GetGameState()->GetServerWorldTimeSeconds());
+			}
+		}
+
+		FColor DrawColor = bIsHitDetected ? FColor::Green : FColor::Red;
+		DrawDebugMeleeAttack(DrawColor, Start, End, Forward);
+	}
+}
+
+void APNTPlayerCharacter::DrawDebugMeleeAttack(const FColor& DrawColor, FVector TraceStart, FVector TraceEnd,
+                                               FVector Forward)
+{
+	const float MeleeAttackRange = 50.f;
+	const float MeleeAttackRadius = 50.f;
+	FVector CapsuleOrigin = TraceStart + (TraceEnd - TraceStart) * 0.5f;
+	float CapsuleHalfHeight = MeleeAttackRange * 0.5f;
+	DrawDebugCapsule(GetWorld(), CapsuleOrigin, CapsuleHalfHeight, MeleeAttackRadius,
+	                 FRotationMatrix::MakeFromZ(Forward).ToQuat(), DrawColor, false, 5.0f);
+}
+
+void APNTPlayerCharacter::ServerRPCMeleeAttack_Implementation(float InStartMeleeAttackTime)
+{
+	MeleeAttackTimeDifference = GetWorld()->GetTimeSeconds() - InStartMeleeAttackTime;
+	MeleeAttackTimeDifference = FMath::Clamp(MeleeAttackTimeDifference, 0.f, MeleeAttackMontagePlayTime);
+
+	if (KINDA_SMALL_NUMBER < MeleeAttackMontagePlayTime - MeleeAttackTimeDifference)
+	{
+		bCanAttack = false;
+		OnRep_CanAttack();
+
+		FTimerHandle TimerHandle;
+		GetWorld()->GetTimerManager().SetTimer(TimerHandle, FTimerDelegate::CreateLambda([&]()
+		{
+			bCanAttack = true;
+			OnRep_CanAttack();
+		}), MeleeAttackMontagePlayTime - MeleeAttackTimeDifference, false, -1.f);
+	}
+
+	LastStartMeleeAttackTime = InStartMeleeAttackTime;
+	PlayMeleeAttackMontage();
+
+	for (APlayerController* PlayerController : TActorRange<APlayerController>(GetWorld()))
+	{
+		if (IsValid(PlayerController) == true && GetController() != PlayerController)
+		{
+			APNTPlayerCharacter* OtherPlayerCharacter = Cast<APNTPlayerCharacter>(PlayerController->GetPawn());
+			if (OtherPlayerCharacter)
+			{
+				OtherPlayerCharacter->ClientRPCPlayMeleeAttackMontage(this);
+			}
+		}
+	}
+}
+
+bool APNTPlayerCharacter::ServerRPCMeleeAttack_Validate(float InStartMeleeAttackTime)
+{
+	if (LastStartMeleeAttackTime == 0.0f)
+	{
+		return true;
+	}
+
+	return (MeleeAttackMontagePlayTime - 0.1f) < (InStartMeleeAttackTime - LastStartMeleeAttackTime);
+}
+
+void APNTPlayerCharacter::MulticastRPCMeleeAttack_Implementation()
+{
+	if (HasAuthority() == false && IsLocallyControlled() == false)
+	{
+		PlayMeleeAttackMontage();
+	}
+}
+
+void APNTPlayerCharacter::OnRep_CanAttack()
+{
+	if (bCanAttack == true)
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	}
 	else
 	{
-		PNT_LOG_NET(LogPNTNet, Log, TEXT("There is no OwnerActor."));
+		GetCharacterMovement()->SetMovementMode(MOVE_None);
 	}
-	
-	Super::PossessedBy(NewController);
-
-	OwnerActor = GetOwner();
-	if (IsValid(OwnerActor) == true)
-	{
-		PNT_LOG_NET(LogPNTNet, Log, TEXT("OwnerActor Name: %s"), *OwnerActor->GetName());
-	}
-	else
-	{
-		PNT_LOG_NET(LogPNTNet, Log, TEXT("There is no OwnerActor."));
-	}
-
-	// PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
-	PNT_LOG_ROLE(LogPNTNet, Log, TEXT("End"));
 }
 
-void APNTPlayerCharacter::OnRep_Owner()
+void APNTPlayerCharacter::PlayMeleeAttackMontage()
 {
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-	
-	Super::OnRep_Owner();
-
-	AActor* OwnerActor = GetOwner();
-	if (IsValid(OwnerActor) == true)
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (IsValid(AnimInstance) == true)
 	{
-		PNT_LOG_NET(LogPNTNet, Log, TEXT("OwnerActor Name: %s"), *OwnerActor->GetName());
+		AnimInstance->StopAllMontages(0.f);
+		AnimInstance->Montage_Play(MeleeAttackMontage);
 	}
-	else
-	{
-		PNT_LOG_NET(LogPNTNet, Log, TEXT("There is no OwnerActor."));
-	}
-
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
 }
 
-void APNTPlayerCharacter::PostNetInit()
+void APNTPlayerCharacter::ServerRPCPerformMeleeHit_Implementation(ACharacter* InDamagedCharacters,
+                                                                  float InCheckTime)
 {
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-	
-	Super::PostNetInit();
+	if (IsValid(InDamagedCharacters) == true)
+	{
+		const float MeleeAttackDamage = 10.f;
+		FDamageEvent DamageEvent;
+		InDamagedCharacters->TakeDamage(MeleeAttackDamage, DamageEvent, GetController(), this);
+	}
+}
 
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
+bool APNTPlayerCharacter::ServerRPCPerformMeleeHit_Validate(ACharacter* InDamagedCharacters, float InCheckTime)
+{
+	return MinAllowedTimeForMeleeAttack < (InCheckTime - LastStartMeleeAttackTime);
+}
+
+void APNTPlayerCharacter::ClientRPCPlayMeleeAttackMontage_Implementation(APNTPlayerCharacter* InTargetCharacter)
+{
+	if (IsValid(InTargetCharacter) == true)
+	{
+		InTargetCharacter->PlayMeleeAttackMontage();
+	}
+}
+
+void APNTPlayerCharacter::SetHPTextWidget(UUW_HPText* InHPTextWidget)
+{
+	UUW_HPText* HPWidget = Cast<UUW_HPText>(InHPTextWidget);
+	if (IsValid(HPWidget) == true)
+	{
+		HPWidget->InitializeHPTextWidget(StatusComponent);
+		StatusComponent->OnCurrentHPChanged.AddUObject(HPWidget, &UUW_HPText::OnCurrentHPChange);
+		StatusComponent->OnMaxHPChanged.AddUObject(HPWidget, &UUW_HPText::OnMaxHPChange);
+	}
+}
+
+void APNTPlayerCharacter::TakeBuff(float InBuffValue)
+{
+	if (IsValid(StatusComponent) == true)
+	{
+		StatusComponent->SetMaxHP(StatusComponent->GetMaxHP() + InBuffValue);
+		StatusComponent->SetCurrentHP(StatusComponent->GetCurrentHP() + InBuffValue);
+	}
+}
+
+void APNTPlayerCharacter::OnDeath()
+{
+	APNTPlayerController* PlayerController = GetController<APNTPlayerController>();
+
+	if (IsValid(PlayerController) == true && HasAuthority() == true)
+	{
+		PlayerController->OnCharacterDead();
+	}
 }

@@ -14,7 +14,8 @@ public class PoliceNThieves : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"InputCore",
-			"EnhancedInput"
+			"EnhancedInput",
+			"UMG"
 		});
 		
 		PublicIncludePaths.AddRange(new string[]

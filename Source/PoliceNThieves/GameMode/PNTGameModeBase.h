@@ -6,6 +6,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "PNTGameModeBase.generated.h"
 
+class APNTPlayerController;
+
 /**
  * 
  */
@@ -14,19 +16,43 @@ class POLICENTHIEVES_API APNTGameModeBase : public AGameModeBase
 {
 	GENERATED_BODY()
 
-#pragma region AGameModeBase override
+public:
+	virtual void PostLogin(APlayerController* NewPlayer) override;
+	
+	virtual void Logout(AController* Exiting) override;
+
+	virtual void BeginPlay() override;
+
+private:
+	UFUNCTION()
+	void OnMainTimerElapsed();
+
+	void NotifyToAllPlayer(const FString& NotificationString);
+
+	void AssignRolesForMatchStart();
 
 public:
-	APNTGameModeBase();
+	FTimerHandle MainTimerHandle;
 
-	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 WaitingTime = 15;
 
-	virtual APlayerController* Login(UPlayer* NewPlayer, ENetRole InRemoteRole, const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+	int32 RemainWaitingTimeForPlaying = 15;
 
-	virtual void PostLogin(APlayerController* NewPlayer) override;
+	int32 MinimumPlayerCountForPlaying = 2;
 
-	virtual void StartPlay() override;
+	void OnCharacterDead(APNTPlayerController* InController);
 
-#pragma endregion 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 EndingTime = 15;
+
+	int32 RemainWaitingTimeForEnding = 15;
+	
+protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	TArray<TObjectPtr<APNTPlayerController>> AlivePlayerControllers;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	TArray<TObjectPtr<APNTPlayerController>> DeadPlayerControllers;
 	
 };

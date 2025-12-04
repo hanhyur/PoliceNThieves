@@ -6,6 +6,16 @@
 #include "GameFramework/GameStateBase.h"
 #include "PNTGameStateBase.generated.h"
 
+UENUM(BlueprintType)
+enum class EMatchState : uint8
+{
+	None,
+	Waiting,
+	Playing,
+	Ending,
+	End
+};
+
 /**
  * 
  */
@@ -14,15 +24,14 @@ class POLICENTHIEVES_API APNTGameStateBase : public AGameStateBase
 {
 	GENERATED_BODY()
 
-#pragma region AGameStateBase override
+public:
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 public:
-	APNTGameStateBase();
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly)
+	int32 AlivePlayerControllerCount = 0;
 
-	virtual void HandleBeginPlay() override;
-
-	virtual void OnRep_ReplicatedHasBegunPlay() override;
-
-#pragma endregion
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly)
+	EMatchState MatchState = EMatchState::Waiting;
 	
 };

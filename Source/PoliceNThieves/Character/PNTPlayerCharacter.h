@@ -11,6 +11,10 @@ class UCameraComponent;
 class USpringArmComponent;
 class UInputMappingContext;
 class UInputAction;
+class UAnimMontage;
+class UPNTStatusComponent;
+class UPNTHPTextWidgetComponent;
+class UUW_HPText;
 
 UCLASS()
 class POLICENTHIEVES_API APNTPlayerCharacter : public ACharacter
@@ -20,18 +24,15 @@ class POLICENTHIEVES_API APNTPlayerCharacter : public ACharacter
 #pragma region ACharacter Override
 
 public:
-	// Sets default values for this character's properties
 	APNTPlayerCharacter();
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	
 	virtual void BeginPlay() override;
 
-	virtual void PossessedBy(AController* NewController) override;
+	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 
-	virtual void OnRep_Owner() override;
-
-	virtual void PostNetInit() override;
+	virtual void Tick(float DeltaTime) override;
 	
 #pragma endregion
 	
@@ -49,15 +50,31 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="PNTPlayerCharacter|Components")
 	TObjectPtr<UCameraComponent> Camera;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="DXPlayerCharacter|Components")
+	TObjectPtr<UPNTStatusComponent> StatusComponent;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="DXPlayerCharacter|Components")
+	TObjectPtr<UPNTHPTextWidgetComponent> HPTextWidgetComponent;
+
 #pragma endregion
 
 #pragma region Input
-
+	
+public:
+	float GetCurrentAimPitch() const { return CurrentAimPitch; }
+	
 private:
 	void HandleMoveInput(const FInputActionValue& InValue);
 
 	void HandleLookInput(const FInputActionValue& InValue);
 
+	void HandleLandMineInput(const FInputActionValue& InValue);
+
+	UFUNCTION(Server, Unreliable)
+	void ServerRPCUpdateAimValue(const float& InAimPitchValue);
+
+	void HandleMeleeAttackInput(const FInputActionValue& InValue);
+	
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="PNTPlayerCharacter|Input")
 	TObjectPtr<UInputMappingContext> InputMappingContext;
@@ -71,6 +88,85 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="PNTPlayerCharacter|Input")
 	TObjectPtr<UInputAction> JumpAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="PNTPlayerCharacter|Input")
+	TObjectPtr<UInputAction> LandMineAction;
+
+	UPROPERTY(Replicated)
+	float CurrentAimPitch = 0.f;
+
+	float PreviousAimPitch = 0.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="PNTPlayerCharacter|Input")
+	TObjectPtr<UInputAction> MeleeAttackAction;
+	
 #pragma endregion
 
+#pragma region LandMine
+
+private:
+	UFUNCTION(Server, Reliable, WithValidation)
+	void ServerRPCSpawnLandMine();
+
+protected:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TSubclassOf<AActor> LandMineClass;
+	
+#pragma endregion
+
+#pragma region Attack
+
+public:
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
+	
+	void CheckMeleeAttackHit();
+
+	UFUNCTION()
+	void OnDeath();
+
+private:
+	void DrawDebugMeleeAttack(const FColor& DrawColor, FVector TraceStart, FVector TraceEnd, FVector Forward);
+
+	UFUNCTION(Server, Reliable, WithValidation)
+	void ServerRPCMeleeAttack(float InStartMeleeAttackTime);
+	
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastRPCMeleeAttack();
+	
+	UFUNCTION()
+	void OnRep_CanAttack();
+	
+	void PlayMeleeAttackMontage();
+
+	UFUNCTION(Server, Reliable, WithValidation)
+	void ServerRPCPerformMeleeHit(ACharacter* InDamagedCharacters, float InCheckTime);
+
+	UFUNCTION(Client, Unreliable)
+	void ClientRPCPlayMeleeAttackMontage(APNTPlayerCharacter* InTargetCharacter);
+	
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_CanAttack)
+	uint8 bCanAttack : 1;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<UAnimMontage> MeleeAttackMontage;
+
+	float MeleeAttackMontagePlayTime;
+
+	float LastStartMeleeAttackTime;
+
+	float MeleeAttackTimeDifference;
+
+	float MinAllowedTimeForMeleeAttack;
+	
+#pragma endregion
+
+#pragma region HPWidget
+	
+public:
+	void SetHPTextWidget(UUW_HPText* InHPTextWidget);
+
+	void TakeBuff(float InBuffValue);
+	
+#pragma endregion
+	
 };

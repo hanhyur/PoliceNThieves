@@ -6,6 +6,9 @@
 #include "GameFramework/PlayerController.h"
 #include "PNTPlayerController.generated.h"
 
+class UUserWidget;
+class UUW_GameResult;
+
 /**
  * 
  */
@@ -14,21 +17,27 @@ class POLICENTHIEVES_API APNTPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 
-#pragma region APlayerController override
-
 public:
-	APNTPlayerController();
-
-	virtual void PostNetInit() override;
-
-	virtual void OnActorChannelOpen(class FInBunch& InBunch, class UNetConnection* Connection) override;
-
-	virtual void PostInitializeComponents() override;
-
 	virtual void BeginPlay() override;
 
-	virtual void OnPossess(APawn* InPawn) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-#pragma endregion
+	void OnCharacterDead();
+
+	UFUNCTION(Client, Reliable)
+	void ClientRPCShowGameResultWidget(int32 InRanking);
+
+	UFUNCTION(Client, Reliable)
+	void ClientRPCReturnToTitle();
+
+public:
+	UPROPERTY(Replicated, EditAnywhere, BlueprintReadWrite)
+	FText NotificationText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TSubclassOf<UUserWidget> NotificationTextUIClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TSubclassOf<UUW_GameResult> GameResultUIClass;
 	
 };

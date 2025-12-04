@@ -3,75 +3,86 @@
 
 #include "Controller/PNTPlayerController.h"
 
-#include "PoliceNThieves.h"
+#include "Blueprint/UserWidget.h"
+#include "GameMode/PNTGameModeBase.h"
+#include "Kismet/GameplayStatics.h"
+#include "Net/UnrealNetwork.h"
 
-APNTPlayerController::APNTPlayerController()
-{
-	PNT_LOG_NET(LogPNTNet, Log, TEXT(""));
-}
-
-void APNTPlayerController::PostNetInit()
-{
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-
-	Super::PostNetInit();
-
-	if (IsLocalController() == true)
-	{
-		UNetDriver* ClientNetDriver = GetNetDriver();
-		if (IsValid(ClientNetDriver) == true)
-		{
-			UNetConnection* ServerConnection = ClientNetDriver->ServerConnection;
-			if (IsValid(ServerConnection) == true)
-			{
-				PNT_LOG_NET(LogPNTNet, Log, TEXT("Server Connection: %s"), *ClientNetDriver->ServerConnection->GetName());
-			}
-			else
-			{
-				PNT_LOG_NET(LogPNTNet, Log, TEXT("There is no server connection."));
-			}
-		}
-		else
-		{
-			PNT_LOG_NET(LogPNTNet, Log, TEXT("ClientNetDriver is invalid."));
-		}
-	}
-
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
-}
-
-void APNTPlayerController::OnActorChannelOpen(class FInBunch& InBunch, class UNetConnection* Connection)
-{
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-
-	Super::OnActorChannelOpen(InBunch, Connection);
-
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
-}
-
-void APNTPlayerController::PostInitializeComponents()
-{
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-
-	Super::PostInitializeComponents();
-
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
-}
+#include "UI/UW_GameResult.h"
+#include "Components/TextBlock.h"
 
 void APNTPlayerController::BeginPlay()
 {
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-
 	Super::BeginPlay();
+	
+	if (IsLocalController() == false)
+	{
+		return;
+	}
 
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
+	FInputModeGameOnly GameOnly;
+	SetInputMode(GameOnly);
+
+	if (IsValid(NotificationTextUIClass) == true)
+	{
+		UUserWidget* NotificationTextUI = CreateWidget<UUserWidget>(this, NotificationTextUIClass);
+		if (IsValid(NotificationTextUI) == true)
+		{
+			NotificationTextUI->AddToViewport(1);
+
+			NotificationTextUI->SetVisibility(ESlateVisibility::Visible);
+		}
+	}
 }
 
-void APNTPlayerController::OnPossess(APawn* InPawn)
+void APNTPlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-	
-	Super::OnPossess(InPawn);
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
+	DOREPLIFETIME(ThisClass, NotificationText);
+}
+
+void APNTPlayerController::OnCharacterDead()
+{
+	APNTGameModeBase* GameMode = Cast<APNTGameModeBase>(UGameplayStatics::GetGameMode(this));
+
+	if (HasAuthority() == true && IsValid(GameMode) == true)
+	{
+		GameMode->OnCharacterDead(this);
+	}
+}
+
+void APNTPlayerController::ClientRPCShowGameResultWidget_Implementation(int32 InRanking)
+{
+	if (IsLocalController() == true)
+	{
+		if (IsValid(GameResultUIClass) == true)
+		{
+			UUW_GameResult* GameResultUI = CreateWidget<UUW_GameResult>(this, GameResultUIClass);
+			if (IsValid(GameResultUI) == true)
+			{
+				GameResultUI->AddToViewport(3);
+
+				FString GameResultString = FString::Printf(TEXT("%s"), InRanking == 1 ? TEXT("Winner Winner!") : TEXT("Looser..."));
+				GameResultUI->ResultText->SetText(FText::FromString(GameResultString));
+				
+				FString RankingString = FString::Printf(TEXT("#%02d"), InRanking);
+				GameResultUI->RankingText->SetText(FText::FromString(RankingString));
+
+				FInputModeUIOnly Mode;
+				Mode.SetWidgetToFocus(GameResultUI->GetCachedWidget());
+				SetInputMode(Mode);
+
+				bShowMouseCursor = true;
+			}
+		}
+	}
+}
+
+void APNTPlayerController::ClientRPCReturnToTitle_Implementation()
+{
+	if (IsLocalController() == true)
+	{
+		UGameplayStatics::OpenLevel(GetWorld(), FName(TEXT("Title")), true);
+	}
 }

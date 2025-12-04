@@ -3,27 +3,12 @@
 
 #include "GameState/PNTGameStateBase.h"
 
-#include "PoliceNThieves.h"
+#include "Net/UnrealNetwork.h"
 
-APNTGameStateBase::APNTGameStateBase()
+void APNTGameStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-	PNT_LOG_NET(LogPNTNet, Log, TEXT(""));
-}
-
-void APNTGameStateBase::HandleBeginPlay()
-{
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	
-	Super::HandleBeginPlay();
-
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
-}
-
-void APNTGameStateBase::OnRep_ReplicatedHasBegunPlay()
-{
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("Begin"));
-	
-	Super::OnRep_ReplicatedHasBegunPlay();
-
-	PNT_LOG_NET(LogPNTNet, Log, TEXT("End"));
+	DOREPLIFETIME(ThisClass, AlivePlayerControllerCount);
+	DOREPLIFETIME(ThisClass, MatchState);
 }
