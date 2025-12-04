@@ -35,6 +35,9 @@ private:
 	/** 매치 시작 시 NPC를 규칙에 맞게 스폰 */
 	void SpawnNPCsForMatchStart(int32 PlayerCount);
 
+	/** 매치 시작 시 플레이어를 랜덤 위치로 이동 */
+	void TeleportPlayersToRandomSpawns();
+
 	/** 현재 매치에서 도둑 수 계산 */
 	int32 GetCurrentThiefCount() const;
 
@@ -95,6 +98,14 @@ public:
 	/** NPC 스폰 영역 박스 반경 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="NPC")
 	FVector NPCSpawnBoxExtent = FVector(2000.f, 2000.f, 300.f);
+
+	/** 플레이어 랜덤 스폰 박스 중심 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="PlayerSpawn")
+	FVector PlayerSpawnBoxOrigin = FVector::ZeroVector;
+
+	/** 플레이어 랜덤 스폰 박스 반경 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="PlayerSpawn")
+	FVector PlayerSpawnBoxExtent = FVector(2000.f, 2000.f, 300.f);
 	
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)

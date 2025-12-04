@@ -116,6 +116,9 @@ void APNTGameModeBase::OnMainTimerElapsed()
 				// 플레이 시간 제한 초기화
 				RemainPlayTimeSeconds = PlayTimeLimitSeconds;
 
+				// 플레이어를 랜덤 위치로 이동
+				TeleportPlayersToRandomSpawns();
+
 				// 도둑 수에 맞춰 보석 스폰
 				SpawnGemsForMatchStart(GetCurrentThiefCount());
 
@@ -454,5 +457,49 @@ void APNTGameModeBase::SpawnNPCsForMatchStart(int32 PlayerCount)
 		{
 			SpawnedNPCs.Add(SpawnedNPC);
 		}
+	}
+}
+
+void APNTGameModeBase::TeleportPlayersToRandomSpawns()
+{
+	if (HasAuthority() == false)
+	{
+		return;
+	}
+
+	const float TraceHeight = 2000.f;
+
+	for (APNTPlayerController* Controller : AlivePlayerControllers)
+	{
+		if (IsValid(Controller) == false)
+		{
+			continue;
+		}
+
+		APawn* Pawn = Controller->GetPawn();
+		if (IsValid(Pawn) == false)
+		{
+			continue;
+		}
+
+		const FVector RandomPoint = PlayerSpawnBoxOrigin + FVector(
+			FMath::FRandRange(-PlayerSpawnBoxExtent.X, PlayerSpawnBoxExtent.X),
+			FMath::FRandRange(-PlayerSpawnBoxExtent.Y, PlayerSpawnBoxExtent.Y),
+			FMath::FRandRange(-PlayerSpawnBoxExtent.Z, PlayerSpawnBoxExtent.Z));
+
+		const FVector TraceStart = RandomPoint + FVector(0.f, 0.f, TraceHeight);
+		const FVector TraceEnd = RandomPoint - FVector(0.f, 0.f, TraceHeight);
+
+		FHitResult HitResult;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerSpawnTrace), false, this);
+		bool bHit = GetWorld()->LineTraceSingleByChannel(HitResult, TraceStart, TraceEnd, ECC_Visibility, Params);
+
+		FVector SpawnLocation = RandomPoint;
+		if (bHit == true)
+		{
+			SpawnLocation = HitResult.Location;
+		}
+
+		Pawn->SetActorLocation(SpawnLocation, false, nullptr, ETeleportType::TeleportPhysics);
 	}
 }
