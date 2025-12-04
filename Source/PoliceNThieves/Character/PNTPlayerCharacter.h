@@ -77,6 +77,9 @@ private:
 
 	/** 로컬 플레이어/역할에 따라 HP 위젯 노출 결정 */
 	void UpdateHPWidgetVisibility();
+
+	/** HP 위젯 처리 여부(역할 미확정 시 중복 파괴 방지) */
+	bool bHPWidgetEvaluated = false;
 	
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="PNTPlayerCharacter|Input")
@@ -145,6 +148,9 @@ private:
 
 	UFUNCTION(Client, Unreliable)
 	void ClientRPCPlayMeleeAttackMontage(APNTPlayerCharacter* InTargetCharacter);
+
+	/** 사망 시 래그돌 처리 */
+	void EnterRagdoll();
 	
 protected:
 	UPROPERTY(ReplicatedUsing = OnRep_CanAttack)

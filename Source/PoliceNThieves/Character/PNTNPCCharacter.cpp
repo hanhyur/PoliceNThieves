@@ -109,6 +109,8 @@ void APNTNPCCharacter::Die()
 	// 라그돌 처리
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
+		// 물리 상태 복제가 되도록 설정 후 래그돌
+		MeshComp->SetIsReplicated(true);
 		MeshComp->SetSimulatePhysics(true);
 		MeshComp->SetCollisionProfileName(TEXT("Ragdoll"));
 	}

@@ -8,10 +8,13 @@
 #include "PlayerState/PNTPlayerState.h"
 #include "Item/PNTGem.h"
 #include "Character/PNTNPCCharacter.h"
+#include "Character/PNTPlayerCharacter.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "Math/UnrealMathUtility.h"
 #include "Engine/World.h"
+
+
 
 void APNTGameModeBase::PostLogin(APlayerController* NewPlayer)
 {
@@ -144,12 +147,29 @@ void APNTGameModeBase::OnMainTimerElapsed()
 				break;
 			}
 
-			// 생존자 1명 이하(경찰 승리로 가정) 처리
-			if (PNTGameState->AlivePlayerControllerCount <= 1)
+			// 생존한 도둑이 없으면 경찰 승리
+			const bool bAnyThiefAlive = AlivePlayerControllers.ContainsByPredicate([](const APNTPlayerController* Controller)
+			{
+				const APNTPlayerState* PS = Controller ? Controller->GetPlayerState<APNTPlayerState>() : nullptr;
+				return IsValid(PS) && PS->PlayerRole == EPlayerRole::Thief;
+			});
+
+			if (bAnyThiefAlive == false)
 			{
 				PNTGameState->MatchState = EMatchState::Ending;
 
-				AlivePlayerControllers[0]->ClientRPCShowGameResultWidget(1);
+				// 경찰 승리 알림/결과
+				for (APNTPlayerController* Controller : AlivePlayerControllers)
+				{
+					if (IsValid(Controller) == false)
+					{
+						continue;
+					}
+
+					const APNTPlayerState* PS = Controller->GetPlayerState<APNTPlayerState>();
+					const bool bIsPolice = IsValid(PS) && PS->PlayerRole == EPlayerRole::Police;
+					Controller->ClientRPCShowGameResultWidget(bIsPolice ? 1 : 2);
+				}
 			}
 
 			break;

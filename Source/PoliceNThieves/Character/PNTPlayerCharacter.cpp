@@ -469,8 +469,22 @@ void APNTPlayerCharacter::OnDeath()
 	{
 		PlayerController->OnCharacterDead();
 	}
+
+	EnterRagdoll();
 }
 
+void APNTPlayerCharacter::EnterRagdoll()
+{
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		MeshComp->SetIsReplicated(true);
+		MeshComp->SetSimulatePhysics(true);
+		MeshComp->SetCollisionProfileName(TEXT("Ragdoll"));
+	}
+
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetCharacterMovement()->DisableMovement();
+}
 void APNTPlayerCharacter::UpdateHPWidgetVisibility()
 {
 	if (IsValid(HPTextWidgetComponent) == false)
@@ -479,13 +493,22 @@ void APNTPlayerCharacter::UpdateHPWidgetVisibility()
 	}
 
 	const APNTPlayerState* PS = GetPlayerState<APNTPlayerState>();
-	const bool bIsPolice = IsValid(PS) && PS->PlayerRole == EPlayerRole::Police;
+	if (IsValid(PS) == false || PS->PlayerRole == EPlayerRole::None)
+	{
+		return;
+	}
 
-	// 경찰이 아니면 위젯 자체 제거
+	const bool bIsPolice = PS->PlayerRole == EPlayerRole::Police;
+
+	// 경찰이 아니면 위젯 자체 제거 (한 번만)
 	if (bIsPolice == false)
 	{
-		HPTextWidgetComponent->DestroyComponent();
-		HPTextWidgetComponent = nullptr;
+		if (bHPWidgetEvaluated == false)
+		{
+			bHPWidgetEvaluated = true;
+			HPTextWidgetComponent->DestroyComponent();
+			HPTextWidgetComponent = nullptr;
+		}
 		return;
 	}
 
@@ -494,4 +517,6 @@ void APNTPlayerCharacter::UpdateHPWidgetVisibility()
 	HPTextWidgetComponent->SetHiddenInGame(!bShouldShow);
 	HPTextWidgetComponent->SetVisibility(bShouldShow, true);
 	HPTextWidgetComponent->SetComponentTickEnabled(bShouldShow);
+
+	bHPWidgetEvaluated = true;
 }
